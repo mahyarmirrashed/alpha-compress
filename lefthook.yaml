@@ -1,0 +1,11 @@
+pre-commit:
+  commands:
+    ruff-format:
+      glob: "*.py"
+      run: ruff format --check {staged_files}
+    ruff-imports:
+      glob: "*.py"
+      run: ruff check {staged_files}
+    basedpyright:
+      glob: "*.py"
+      run: basedpyright {staged_files}
