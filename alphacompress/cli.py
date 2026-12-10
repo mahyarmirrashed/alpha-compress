@@ -28,3 +28,16 @@ def compress(input_path: Path) -> None:
     print(f"original: {len(data)} bytes")
     print(f"compressed: {len(compressed)} bytes")
     print(f"bits per byte: {bits_per_byte:.3f}")
+
+
+@app.command("train")
+def train_command(*, steps: int = 5_000, out: Path = _CHECKPOINT_PATH) -> None:
+    data = np.fromfile(_DATA_PATH, dtype=np.uint8)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    config = training.TrainConfig(steps=steps, device=device)
+
+    result = training.train(config, data)
+    training.save_checkpoint(result.model, out)
+
+    print(f"validation: {result.validation_bits_per_byte:.3f} bpb")
+    print(f"saved: {out}")
