@@ -222,7 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Training runs
+# Datasets and training runs
+data/
 runs/
 
 # Nix
