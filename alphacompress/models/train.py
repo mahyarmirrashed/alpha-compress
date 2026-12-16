@@ -37,7 +37,6 @@ class TrainResult:
 
 
 def train(config: TrainConfig, data: npt.NDArray[np.uint8]) -> TrainResult:
-    torch.use_deterministic_algorithms(True)
     _ = torch.manual_seed(config.seed)
     generator = np.random.default_rng(config.seed)
 

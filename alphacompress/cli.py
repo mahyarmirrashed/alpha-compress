@@ -15,6 +15,11 @@ _DATA_PATH = Path("data/enwik8_10mb")
 app = typer.Typer(no_args_is_help=True)
 
 
+@app.callback()
+def main() -> None:
+    torch.use_deterministic_algorithms(True)
+
+
 @app.command()
 def compress(input_path: Path) -> None:
     data = np.fromfile(input_path, dtype=np.uint8)
