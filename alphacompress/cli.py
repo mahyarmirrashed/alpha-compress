@@ -6,6 +6,7 @@ import typer
 
 from alphacompress.codec import probability_functions
 from alphacompress.codec.coder import RangeCoder
+from alphacompress.models import checkpoint
 from alphacompress.models import train as training
 
 _CHECKPOINT_PATH = Path("runs/model.pt")
@@ -37,7 +38,7 @@ def train_command(*, steps: int = 5_000, out: Path = _CHECKPOINT_PATH) -> None:
     config = training.TrainConfig(steps=steps, device=device)
 
     result = training.train(config, data)
-    training.save_checkpoint(result.model, out)
+    checkpoint.save(result.model, out)
 
     print(f"validation: {result.validation_bits_per_byte:.3f} bpb")
     print(f"saved: {out}")

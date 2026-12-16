@@ -1,8 +1,6 @@
 # pyright: reportAny=false, reportPrivateImportUsage=false, reportUnknownMemberType=false
-import dataclasses
 import math
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
@@ -36,17 +34,6 @@ class TrainResult:
     model: Transformer
     training_bits_per_byte: list[float]
     validation_bits_per_byte: float
-
-
-def save_checkpoint(model: Transformer, path: Path) -> None:
-    weights: dict[str, Tensor] = {}
-    for name, value in model.state_dict().items():
-        weights[name] = value.cpu()
-
-    checkpoint = {"config": dataclasses.asdict(model.config), "weights": weights}
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(checkpoint, path)
 
 
 def train(config: TrainConfig, data: npt.NDArray[np.uint8]) -> TrainResult:
