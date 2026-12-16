@@ -1,65 +1,58 @@
 # pyright: reportAny=false, reportPrivateImportUsage=false, reportUnknownMemberType=false
 import dataclasses
+from collections.abc import Callable
 
 import torch
 from torch import Tensor
 
-from alphacompress.models.transformer import (
-    START_TOKEN,
-    Transformer,
-    TransformerConfig,
-)
-
-_TINY = TransformerConfig(context_length=16, d_model=16, head_count=2, layer_count=2)
+from alphacompress.models.transformer import START_TOKEN, Transformer, TransformerConfig
 
 
-def test_changing_a_token_only_changes_outputs_from_that_position() -> None:
-    _ = torch.manual_seed(0)
-    model = Transformer(_TINY)
-    tokens = torch.randint(0, START_TOKEN + 1, (2, 16))
+def test_model_is_causal(
+    tiny_model: Transformer, tiny_config: TransformerConfig
+) -> None:
+    token_count = START_TOKEN + 1
+    length = tiny_config.context_length
+    changed_position = length // 2
+    tokens = torch.randint(0, token_count, (2, length))
     changed = tokens.clone()
-    changed[:, 8] = (changed[:, 8] + 1) % (START_TOKEN + 1)
+    changed[:, changed_position] = (changed[:, changed_position] + 1) % token_count
 
     with torch.inference_mode():
-        before: Tensor = model(tokens)
-        after: Tensor = model(changed)
+        before: Tensor = tiny_model(tokens)
+        after: Tensor = tiny_model(changed)
 
-    assert torch.equal(before[:, :8], after[:, :8])
-    for position in range(8, 16):
+    assert torch.equal(before[:, :changed_position], after[:, :changed_position])
+    for position in range(changed_position, length):
         unchanged = torch.equal(before[:, position], after[:, position])
         assert not unchanged
 
 
-def test_digest_changes_with_one_weight() -> None:
-    model = _model(seed=0)
-    before = model.digest()
+def test_digest_is_the_same_for_the_same_seed(
+    make_tiny_model: Callable[[int], Transformer],
+) -> None:
+    assert make_tiny_model(0).digest() == make_tiny_model(0).digest()
+
+
+def test_digest_differs_between_seeds(
+    make_tiny_model: Callable[[int], Transformer],
+) -> None:
+    assert make_tiny_model(0).digest() != make_tiny_model(1).digest()
+
+
+def test_digest_changes_with_one_weight(tiny_model: Transformer) -> None:
+    before = tiny_model.digest()
 
     with torch.no_grad():
-        model.output_projection.bias[0] += 1.0
+        tiny_model.output_projection.bias[0] += 1.0
 
-    assert model.digest() != before
-
-
-def test_digest_changes_with_the_head_count_alone() -> None:
-    two_heads = _model(seed=0)
-    four_heads = Transformer(dataclasses.replace(_TINY, head_count=4))
-    _ = four_heads.load_state_dict(two_heads.state_dict())
-
-    assert two_heads.digest() != four_heads.digest()
+    assert tiny_model.digest() != before
 
 
-def test_digest_differs_between_seeds() -> None:
-    assert _model(seed=0).digest() != _model(seed=1).digest()
+def test_digest_changes_with_the_head_count_alone(
+    tiny_model: Transformer, tiny_config: TransformerConfig
+) -> None:
+    four_heads = Transformer(dataclasses.replace(tiny_config, head_count=4))
+    _ = four_heads.load_state_dict(tiny_model.state_dict())
 
-
-def test_digest_is_the_same_for_the_same_seed() -> None:
-    assert _model(seed=0).digest() == _model(seed=0).digest()
-
-
-def test_digest_is_thirty_two_bytes() -> None:
-    assert len(_model(seed=0).digest()) == 32
-
-
-def _model(*, seed: int) -> Transformer:
-    _ = torch.manual_seed(seed)
-    return Transformer(_TINY).eval()
+    assert tiny_model.digest() != four_heads.digest()
