@@ -1,7 +1,10 @@
+from collections.abc import Callable
+
 import numpy as np
 import numpy.typing as npt
 
-from alphacompress.codec.coder import ProbabilityFunction
+# Maps the symbols so far to a probability table over the next symbol.
+ProbabilityFunction = Callable[[npt.NDArray[np.uint8]], npt.NDArray[np.float64]]
 
 
 def fit_histogram(sample: npt.NDArray[np.uint8]) -> ProbabilityFunction:

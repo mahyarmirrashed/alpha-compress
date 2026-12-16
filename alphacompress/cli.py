@@ -5,7 +5,7 @@ import torch
 import typer
 
 from alphacompress.codec import probability_functions
-from alphacompress.codec.coder import encode
+from alphacompress.codec.coder import RangeCoder
 from alphacompress.models import train as training
 
 _CHECKPOINT_PATH = Path("runs/model.pt")
@@ -21,7 +21,7 @@ def compress(input_path: Path) -> None:
         raise typer.BadParameter("input is empty")
 
     prob_fn = probability_functions.fit_histogram(data)
-    compressed = encode(data, prob_fn)
+    compressed = RangeCoder.encode(data, prob_fn)
 
     bits_per_byte = 8 * len(compressed) / len(data)
     print("model: order-0 histogram fit on the input, table not counted")
