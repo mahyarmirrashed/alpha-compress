@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 
 import pytest
@@ -27,6 +28,18 @@ def test_header_size() -> None:
     packed = container.pack(_container(payload=b""))
 
     assert len(packed) == 77
+
+
+def test_model_id_of_the_wrong_size_is_rejected() -> None:
+    packed = container.pack(_container())
+    short = MODEL_ID[:-1]
+
+    with pytest.raises(ContainerError, match="model id is 7 bytes, expected 8"):
+        _ = container.pack(dataclasses.replace(_container(), model_id=short))
+    with pytest.raises(ContainerError, match="model id is 7 bytes, expected 8"):
+        _ = container.unpack(packed, model_id=short)
+    with pytest.raises(ContainerError, match="model id is 32 bytes, expected 8"):
+        _ = container.unpack(packed, model_id=bytes(32))
 
 
 def test_model_id_mismatch() -> None:

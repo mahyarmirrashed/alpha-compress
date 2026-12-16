@@ -37,6 +37,10 @@ SCHEME_NAME = NameField("scheme")
 def pack(container: Container) -> bytes:
     coder_name = CODER_NAME.encode(container.coder_name)
     scheme_name = SCHEME_NAME.encode(container.scheme_name)
+    if len(container.model_id) != IDENTIFIER_SIZE:
+        raise ContainerError(
+            f"model id is {len(container.model_id)} bytes, expected {IDENTIFIER_SIZE}"
+        )
 
     header = HEADER.pack(
         MAGIC,
@@ -52,6 +56,10 @@ def pack(container: Container) -> bytes:
 
 
 def unpack(data: bytes, *, model_id: bytes) -> Container:
+    if len(model_id) != IDENTIFIER_SIZE:
+        raise ContainerError(
+            f"model id is {len(model_id)} bytes, expected {IDENTIFIER_SIZE}"
+        )
     if len(data) < HEADER.size:
         raise ContainerError(f"truncated header: {len(data)} of {HEADER.size} bytes")
 
