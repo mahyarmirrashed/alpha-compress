@@ -2,7 +2,6 @@
 from pathlib import Path
 from typing import Annotated
 
-import click
 import numpy as np
 import torch
 import typer
@@ -32,13 +31,15 @@ def compress(
     model: Annotated[
         Path, typer.Option(exists=True, dir_okay=False)
     ] = _CHECKPOINT_PATH,
-    coder: Annotated[
-        str, typer.Option(click_type=click.Choice(sorted(CODERS)))
-    ] = "range",
-    scheme: Annotated[
-        str, typer.Option(click_type=click.Choice(sorted(SCHEMES)))
-    ] = "sliding",
+    coder: str = "range",
+    scheme: str = "sliding",
 ) -> None:
+    if coder not in CODERS:
+        known = ", ".join(sorted(CODERS))
+        raise typer.BadParameter(f"unknown coder {coder!r}, known coders: {known}")
+    if scheme not in SCHEMES:
+        known = ", ".join(sorted(SCHEMES))
+        raise typer.BadParameter(f"unknown scheme {scheme!r}, known schemes: {known}")
     if not output_path.parent.is_dir():
         raise typer.BadParameter(f"{output_path.parent} is not a directory")
 
