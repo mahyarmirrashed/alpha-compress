@@ -36,8 +36,8 @@ def compress(input_path: Path) -> None:
     print(f"bits per byte: {bits_per_byte:.3f}")
 
 
-@app.command("train")
-def train_command(*, steps: int = 5_000, out: Path = _CHECKPOINT_PATH) -> None:
+@app.command()
+def train(*, steps: int = 5_000, out: Path = _CHECKPOINT_PATH) -> None:
     data = np.fromfile(_DATA_PATH, dtype=np.uint8)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     config = training.TrainConfig(steps=steps, device=device)
