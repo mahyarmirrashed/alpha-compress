@@ -6,10 +6,10 @@ import numpy.typing as npt
 import pytest
 
 from alphacompress.codec import probability_functions
-from alphacompress.codec.coder import Coder, RangeCoder
+from alphacompress.codec.coder import AnsCoder, Coder, RangeCoder
 from alphacompress.codec.probability_functions import ProbabilityFunction
 
-CODERS: list[type[Coder]] = [RangeCoder]
+CODERS: list[type[Coder]] = [AnsCoder, RangeCoder]
 
 
 @pytest.fixture(params=CODERS, ids=[coder.name for coder in CODERS])
