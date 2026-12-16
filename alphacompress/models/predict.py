@@ -16,7 +16,10 @@ def make_probability_function(
 ) -> ProbabilityFunction:
     _ = model.eval()
 
-    cached_forward = CachedForward(model) if scheme.cacheable else None
+    # The cache is NumPy, so a model on a GPU runs the whole window in torch
+    device = next(model.parameters()).device
+    use_cache = scheme.cacheable and device.type == "cpu"
+    cached_forward = CachedForward(model) if use_cache else None
 
     def prob_fn(prefix: npt.NDArray[np.uint8]) -> npt.NDArray[np.float64]:
         context_length = model.config.context_length
@@ -31,11 +34,12 @@ def make_probability_function(
             last_logits = torch.from_numpy(cached_forward.last_logits(tokens))
         else:
             with torch.inference_mode():
-                logits: Tensor = model(torch.from_numpy(tokens).unsqueeze(0))
+                batch = torch.from_numpy(tokens).unsqueeze(0).to(device)
+                logits: Tensor = model(batch)
             last_logits = logits[0, -1]
         probabilities = F.softmax(last_logits, dim=-1)
 
-        result: npt.NDArray[np.float64] = probabilities.numpy().astype(np.float64)
+        result: npt.NDArray[np.float64] = probabilities.cpu().numpy().astype(np.float64)
         return result
 
     return prob_fn

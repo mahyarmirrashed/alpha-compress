@@ -1,4 +1,5 @@
 # pyright: reportAny=false, reportPrivateImportUsage=false, reportUnknownMemberType=false
+import copy
 from collections.abc import Callable
 
 import numpy as np
@@ -81,3 +82,22 @@ def test_calling_twice_gives_identical_probabilities(
     second = prob_fn(prefix)
 
     assert np.array_equal(first, second)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_gpu_probabilities_are_close_to_cpu(
+    scheme: type[ContextScheme],
+    tiny_model: Transformer,
+    random_bytes: Callable[[int], bytes],
+) -> None:
+    cpu_prob_fn = make_probability_function(tiny_model, scheme)
+    gpu_model = copy.deepcopy(tiny_model).to("cuda")
+    gpu_prob_fn = make_probability_function(gpu_model, scheme)
+    data = np.frombuffer(random_bytes(60), dtype=np.uint8)
+
+    for position in range(len(data)):
+        cpu = cpu_prob_fn(data[:position])
+        gpu = gpu_prob_fn(data[:position])
+
+        # Different devices round differently, by less than float32 epsilon
+        assert np.allclose(cpu, gpu, rtol=0, atol=float(np.finfo(np.float32).eps))
