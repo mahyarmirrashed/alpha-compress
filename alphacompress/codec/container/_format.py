@@ -2,7 +2,7 @@ import hashlib
 import struct
 
 MAGIC = b"ACMP"
-VERSION = 2
+VERSION = 3
 
 # The size of each identifier field: the coder name, scheme name and model id
 IDENTIFIER_SIZE = 8

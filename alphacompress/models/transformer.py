@@ -19,51 +19,6 @@ class TransformerConfig:
     layer_count: int = 2
 
 
-@dataclass
-class KeyValueCache:
-    """Keys and values of the tokens fed so far, one slot per position."""
-
-    # Both have shape (layer_count, head_count, context_length, head_size)
-    keys: Tensor
-    values: Tensor
-
-    # The tokens whose keys and values are stored, and how many slots are in use
-    tokens: Tensor
-    length: int = 0
-
-    @staticmethod
-    def empty(config: TransformerConfig) -> "KeyValueCache":
-        head_size = config.d_model // config.head_count
-        shape = (
-            config.layer_count,
-            config.head_count,
-            config.context_length,
-            head_size,
-        )
-        return KeyValueCache(
-            keys=torch.zeros(shape),
-            values=torch.zeros(shape),
-            tokens=torch.zeros(config.context_length, dtype=torch.int64),
-        )
-
-    def shared_length(self, tokens: Tensor) -> int:
-        """How many tokens at the start of `tokens` are already stored."""
-        comparable = min(self.length, len(tokens))
-        different = (self.tokens[:comparable] != tokens[:comparable]).nonzero()
-        if len(different) == 0:
-            return comparable
-        return int(different[0].item())
-
-
-@dataclass(frozen=True)
-class _LayerCache:
-    """One layer's keys and values, and the position being written."""
-
-    keys: Tensor
-    values: Tensor
-    position: int
-
-
 @final
 class _Attention(nn.Module):
     def __init__(self, d_model: int, head_count: int) -> None:
@@ -74,7 +29,7 @@ class _Attention(nn.Module):
         self.output_projection: nn.Linear = nn.Linear(d_model, d_model)
 
     @override
-    def forward(self, x: Tensor, cache: _LayerCache | None = None) -> Tensor:
+    def forward(self, x: Tensor) -> Tensor:
         batch_size, length, d_model = x.shape
 
         packed: Tensor = self.packed_projection(x)
@@ -84,16 +39,7 @@ class _Attention(nn.Module):
         key = self._split_heads(key)
         value = self._split_heads(value)
 
-        if cache is None:
-            attended = F.scaled_dot_product_attention(query, key, value, is_causal=True)
-        else:
-            # One new token: store its key and value, then see every position so far
-            seen = cache.position + 1
-            cache.keys[:, cache.position] = key[0, :, 0]
-            cache.values[:, cache.position] = value[0, :, 0]
-            attended = F.scaled_dot_product_attention(
-                query, cache.keys[None, :, :seen], cache.values[None, :, :seen]
-            )
+        attended = F.scaled_dot_product_attention(query, key, value, is_causal=True)
         merged = attended.transpose(1, 2).reshape(batch_size, length, d_model)
 
         output: Tensor = self.output_projection(merged)
@@ -117,9 +63,9 @@ class _Block(nn.Module):
         self.feed_forward_down: nn.Linear = nn.Linear(4 * d_model, d_model)
 
     @override
-    def forward(self, x: Tensor, cache: _LayerCache | None = None) -> Tensor:
+    def forward(self, x: Tensor) -> Tensor:
         normed_for_attention: Tensor = self.attention_norm(x)
-        attended: Tensor = self.attention(normed_for_attention, cache)
+        attended: Tensor = self.attention(normed_for_attention)
         x = x + attended
 
         normed_for_feed_forward: Tensor = self.feed_forward_norm(x)
@@ -161,55 +107,18 @@ class Transformer(nn.Module):
         return digest.digest()
 
     @override
-    def forward(
-        self,
-        tokens: Tensor,
-        cache: KeyValueCache | None = None,
-        position: int = 0,
-    ) -> Tensor:
+    def forward(self, tokens: Tensor) -> Tensor:
         """Maps (batch, length) tokens to (batch, length, 256) next-byte logits."""
-        if cache is not None and tokens.shape != (1, 1):
-            raise ValueError(
-                f"a cache takes one token, got shape {tuple(tokens.shape)}"
-            )
-
         length = tokens.shape[1]
-        positions = torch.arange(position, position + length, device=tokens.device)
+        positions = torch.arange(length, device=tokens.device)
 
         token_vectors: Tensor = self.token_embedding(tokens)
         position_vectors: Tensor = self.position_embedding(positions)
         x = token_vectors + position_vectors
 
-        for layer, block in enumerate(self.blocks):
-            layer_cache = None
-            if cache is not None:
-                layer_cache = _LayerCache(
-                    cache.keys[layer], cache.values[layer], position
-                )
-            x = block(x, layer_cache)
+        for block in self.blocks:
+            x = block(x)
 
         normed: Tensor = self.output_norm(x)
         logits: Tensor = self.output_projection(normed)
-        return logits
-
-    def last_logits_with_cache(self, tokens: Tensor, cache: KeyValueCache) -> Tensor:
-        """Logits after the last of `tokens`, feeding only what the cache lacks."""
-        # Keep the cached tokens that match the start of the new ones
-        shared = cache.shared_length(tokens)
-
-        # The last token is always fed again, because its logits are the result
-        first_position = min(shared, len(tokens) - 1)
-
-        # One token at a time, so a cache hit and a rebuild match bit for bit
-        for position in range(first_position, len(tokens) - 1):
-            _ = self._feed(tokens, cache, position)
-        logits = self._feed(tokens, cache, len(tokens) - 1)
-
-        cache.length = len(tokens)
-        last_logits: Tensor = logits[0, -1]
-        return last_logits
-
-    def _feed(self, tokens: Tensor, cache: KeyValueCache, position: int) -> Tensor:
-        cache.tokens[position] = tokens[position]
-        logits: Tensor = self(tokens[position].reshape(1, 1), cache, position)
         return logits
