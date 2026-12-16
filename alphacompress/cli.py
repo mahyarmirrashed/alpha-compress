@@ -1,13 +1,17 @@
+# pyright: reportPrivateImportUsage=false
 from pathlib import Path
+from typing import Annotated
 
+import click
 import numpy as np
 import torch
 import typer
 
-from alphacompress.codec import probability_functions
-from alphacompress.codec.coder import RangeCoder
+from alphacompress import compression
+from alphacompress.codec.coder import CODERS
 from alphacompress.models import checkpoint
 from alphacompress.models import train as training
+from alphacompress.models.context import SCHEMES
 
 _CHECKPOINT_PATH = Path("runs/model.pt")
 _DATA_PATH = Path("data/enwik8_10mb")
@@ -21,19 +25,58 @@ def main() -> None:
 
 
 @app.command()
-def compress(input_path: Path) -> None:
-    data = np.fromfile(input_path, dtype=np.uint8)
-    if len(data) == 0:
-        raise typer.BadParameter("input is empty")
+def compress(
+    input_path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Argument(dir_okay=False)],
+    *,
+    model: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False)
+    ] = _CHECKPOINT_PATH,
+    coder: Annotated[
+        str, typer.Option(click_type=click.Choice(sorted(CODERS)))
+    ] = "range",
+    scheme: Annotated[
+        str, typer.Option(click_type=click.Choice(sorted(SCHEMES)))
+    ] = "sliding",
+) -> None:
+    if not output_path.parent.is_dir():
+        raise typer.BadParameter(f"{output_path.parent} is not a directory")
 
-    prob_fn = probability_functions.fit_histogram(data)
-    compressed = RangeCoder.encode(data, prob_fn)
+    torch.set_num_threads(1)
+    data = input_path.read_bytes()
 
-    bits_per_byte = 8 * len(compressed) / len(data)
-    print("model: order-0 histogram fit on the input, table not counted")
+    compressed = compression.compress(
+        data, checkpoint.load(model), coder=CODERS[coder], scheme=SCHEMES[scheme]
+    )
+    _ = output_path.write_bytes(compressed)
+
     print(f"original: {len(data)} bytes")
     print(f"compressed: {len(compressed)} bytes")
-    print(f"bits per byte: {bits_per_byte:.3f}")
+
+
+@app.command()
+def decompress(
+    input_path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Argument(dir_okay=False)],
+    *,
+    model: Annotated[
+        Path, typer.Option(exists=True, dir_okay=False)
+    ] = _CHECKPOINT_PATH,
+) -> None:
+    if not output_path.parent.is_dir():
+        raise typer.BadParameter(f"{output_path.parent} is not a directory")
+
+    torch.set_num_threads(1)
+    compressed = input_path.read_bytes()
+
+    try:
+        decompressed = compression.decompress(compressed, checkpoint.load(model))
+    except ValueError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    _ = output_path.write_bytes(decompressed)
+
+    print(f"decompressed: {len(decompressed)} bytes")
 
 
 @app.command()
