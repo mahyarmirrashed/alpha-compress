@@ -57,6 +57,7 @@ def test_empty_input(coder: type[Coder]) -> None:
     assert compressed == b""
 
 
+@pytest.mark.slow
 def test_histogram_is_near_empirical_entropy(coder: type[Coder]) -> None:
     generator = np.random.default_rng(0)
     weights = np.arange(1, 257, dtype=np.float64) ** -1.1
@@ -80,8 +81,12 @@ def test_random_input(coder: type[Coder]) -> None:
 def test_repetitive_input(coder: type[Coder]) -> None:
     short = b"a" * 2_000
 
-    _ = _round_trip(coder, b"a" * 100_000, probability_functions.uniform)
     _ = _round_trip(coder, short, probability_functions.fit_histogram(_as_array(short)))
+
+
+@pytest.mark.slow
+def test_repetitive_input_one_hundred_thousand_bytes(coder: type[Coder]) -> None:
+    _ = _round_trip(coder, b"a" * 100_000, probability_functions.uniform)
 
 
 def test_single_byte(coder: type[Coder]) -> None:
