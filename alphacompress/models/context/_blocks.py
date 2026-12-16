@@ -9,6 +9,7 @@ from alphacompress.models.context._base import ContextScheme
 @final
 class FixedBlocksScheme(ContextScheme):
     name = "blocks"
+    cacheable = True
 
     @staticmethod
     @override

@@ -9,6 +9,7 @@ from alphacompress.models.context._base import ContextScheme
 @final
 class SlidingWindowScheme(ContextScheme):
     name = "sliding"
+    cacheable = False
 
     @staticmethod
     @override

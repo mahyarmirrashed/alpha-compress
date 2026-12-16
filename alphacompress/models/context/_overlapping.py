@@ -9,6 +9,7 @@ from alphacompress.models.context._base import ContextScheme
 @final
 class OverlappingBlocksScheme(ContextScheme):
     name = "overlap"
+    cacheable = True
 
     @staticmethod
     @override

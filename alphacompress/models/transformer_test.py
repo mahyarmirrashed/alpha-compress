@@ -2,10 +2,16 @@
 import dataclasses
 from collections.abc import Callable
 
+import pytest
 import torch
 from torch import Tensor
 
-from alphacompress.models.transformer import START_TOKEN, Transformer, TransformerConfig
+from alphacompress.models.transformer import (
+    START_TOKEN,
+    KeyValueCache,
+    Transformer,
+    TransformerConfig,
+)
 
 
 def test_model_is_causal(
@@ -26,6 +32,48 @@ def test_model_is_causal(
     for position in range(changed_position, length):
         unchanged = torch.equal(before[:, position], after[:, position])
         assert not unchanged
+
+
+def test_cache_matches_a_full_pass(
+    tiny_model: Transformer, tiny_config: TransformerConfig
+) -> None:
+    tokens = torch.randint(0, START_TOKEN + 1, (tiny_config.context_length,))
+    cache = KeyValueCache.empty(tiny_config)
+
+    with torch.inference_mode():
+        full: Tensor = tiny_model(tokens.unsqueeze(0))
+        for position in range(len(tokens)):
+            one_token = tokens[position].reshape(1, 1)
+            cached: Tensor = tiny_model(one_token, cache, position)
+
+            torch.testing.assert_close(cached[0, 0], full[0, position])
+
+
+@pytest.mark.parametrize("shape", [(1, 2), (2, 1)], ids=["two_tokens", "two_rows"])
+def test_cache_takes_one_token_at_a_time(
+    shape: tuple[int, int], tiny_model: Transformer, tiny_config: TransformerConfig
+) -> None:
+    cache = KeyValueCache.empty(tiny_config)
+
+    with pytest.raises(ValueError, match="one token"):
+        _ = tiny_model(torch.zeros(shape, dtype=torch.int64), cache, 0)
+
+
+def test_cache_keeps_the_shared_start_of_new_tokens(
+    tiny_model: Transformer, tiny_config: TransformerConfig
+) -> None:
+    cache = KeyValueCache.empty(tiny_config)
+    tokens = torch.tensor([START_TOKEN, 1, 2, 3, 4])
+
+    assert cache.shared_length(tokens) == 0
+
+    with torch.inference_mode():
+        _ = tiny_model.last_logits_with_cache(tokens, cache)
+
+    assert cache.shared_length(tokens) == 5
+    assert cache.shared_length(torch.tensor([START_TOKEN, 1, 2, 9, 4])) == 3
+    assert cache.shared_length(torch.tensor([START_TOKEN, 1])) == 2
+    assert cache.shared_length(torch.tensor([START_TOKEN, 1, 2, 3, 4, 5])) == 5
 
 
 def test_digest_is_the_same_for_the_same_seed(

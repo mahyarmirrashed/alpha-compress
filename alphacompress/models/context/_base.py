@@ -8,6 +8,8 @@ import numpy.typing as npt
 class ContextScheme(ABC):
     # Stored in the container header, so never change it for an existing scheme.
     name: ClassVar[str]
+    # True if the context never slides, so cached keys and values stay valid
+    cacheable: ClassVar[bool]
 
     @staticmethod
     @abstractmethod
