@@ -42,12 +42,19 @@ def main(
     model: Path = CHECKPOINT_PATH,
     coders: Annotated[list[str] | None, typer.Option("--coder")] = None,
     schemes: Annotated[list[str] | None, typer.Option("--scheme")] = None,
+    device: str = "cpu",
     skip_baselines: bool = False,
 ) -> None:
     """compares zlib, zstd and the neural coders on validation bytes.
 
-    slow: sliding costs about 7.6 ms per byte on one thread, so run it on the vm
+    slow: sliding costs about 7.6 ms per byte on one thread, so run it on the vm.
+    on cuda, the block schemes run the whole window in torch, with no cache
     """
+    if device not in ("cpu", "cuda"):
+        raise typer.BadParameter(f"unknown device {device!r}, known: cpu, cuda")
+    if device == "cuda" and not torch.cuda.is_available():
+        raise typer.BadParameter("cuda is not available")
+
     coder_names = coders or sorted(CODERS)
     scheme_names = schemes or sorted(SCHEMES)
     for coder_name in coder_names:
@@ -70,11 +77,11 @@ def main(
     if not skip_baselines:
         rows.extend(_baselines(data))
 
-    transformer = checkpoint.load(model)
+    transformer = checkpoint.load(model).to(device)
     for coder_name in coder_names:
         for scheme_name in scheme_names:
             row = _neural(
-                f"neural {coder_name} {scheme_name}",
+                f"neural {coder_name} {scheme_name} {device}",
                 data,
                 transformer,
                 SCHEMES[scheme_name],
@@ -152,12 +159,15 @@ def _neural(
 
     # Each direction gets its own function, like compress and decompress do. Both
     # record the cost of every byte, so their speeds are comparable.
-    encode_prob_fn = _recording(
-        make_probability_function(transformer, scheme), data, costs
-    )
-    decode_prob_fn = _recording(
-        make_probability_function(transformer, scheme), data, costs
-    )
+    encode_raw = make_probability_function(transformer, scheme)
+    decode_raw = make_probability_function(transformer, scheme)
+
+    # One call first, so one-time setup such as CUDA start-up is not timed
+    _ = encode_raw(data[:0])
+    _ = decode_raw(data[:0])
+
+    encode_prob_fn = _recording(encode_raw, data, costs)
+    decode_prob_fn = _recording(decode_raw, data, costs)
 
     start = time.perf_counter()
     payload = coder.encode(data, encode_prob_fn)
