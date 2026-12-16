@@ -12,8 +12,8 @@ from alphacompress.models import checkpoint
 from alphacompress.models import train as training
 from alphacompress.models.context import SCHEMES
 
-_CHECKPOINT_PATH = Path("runs/model.pt")
-_DATA_PATH = Path("data/enwik8_10mb")
+CHECKPOINT_PATH = Path("runs/model.pt")
+DATA_PATH = Path("data/enwik8_10mb")
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -28,9 +28,7 @@ def compress(
     input_path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     output_path: Annotated[Path, typer.Argument(dir_okay=False)],
     *,
-    model: Annotated[
-        Path, typer.Option(exists=True, dir_okay=False)
-    ] = _CHECKPOINT_PATH,
+    model: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = CHECKPOINT_PATH,
     coder: str = "range",
     scheme: str = "sliding",
 ) -> None:
@@ -60,9 +58,7 @@ def decompress(
     input_path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     output_path: Annotated[Path, typer.Argument(dir_okay=False)],
     *,
-    model: Annotated[
-        Path, typer.Option(exists=True, dir_okay=False)
-    ] = _CHECKPOINT_PATH,
+    model: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = CHECKPOINT_PATH,
 ) -> None:
     if not output_path.parent.is_dir():
         raise typer.BadParameter(f"{output_path.parent} is not a directory")
@@ -81,8 +77,8 @@ def decompress(
 
 
 @app.command()
-def train(*, steps: int = 5_000, out: Path = _CHECKPOINT_PATH) -> None:
-    data = np.fromfile(_DATA_PATH, dtype=np.uint8)
+def train(*, steps: int = 5_000, out: Path = CHECKPOINT_PATH) -> None:
+    data = np.fromfile(DATA_PATH, dtype=np.uint8)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     config = training.TrainConfig(steps=steps, device=device)
 
