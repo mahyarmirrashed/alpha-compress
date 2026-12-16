@@ -1,4 +1,5 @@
 # pyright: reportAny=false, reportPrivateImportUsage=false, reportUnknownMemberType=false
+import hashlib
 from dataclasses import dataclass
 from typing import final, override
 
@@ -90,6 +91,20 @@ class Transformer(nn.Module):
         )
         self.output_norm: nn.LayerNorm = nn.LayerNorm(d_model)
         self.output_projection: nn.Linear = nn.Linear(d_model, START_TOKEN)
+
+    def digest(self) -> bytes:
+        digest = hashlib.sha256()
+
+        # The head count is in no tensor shape, so hash the config too
+        digest.update(repr(self.config).encode())
+
+        state = self.state_dict()
+        for name in sorted(state):
+            value = state[name].detach().cpu().contiguous()
+
+            digest.update(f"{name}|{value.dtype}|{tuple(value.shape)}|".encode())
+            digest.update(value.numpy().tobytes())
+        return digest.digest()
 
     @override
     def forward(self, tokens: Tensor) -> Tensor:
