@@ -3,6 +3,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+from alphacompress.codec import container
 from alphacompress.models.context import (
     SCHEMES,
     ContextScheme,
@@ -30,6 +31,11 @@ def test_blocks_reset_at_each_block_boundary() -> None:
 def test_names_match_registry() -> None:
     for name, scheme in SCHEMES.items():
         assert scheme.name == name
+
+
+def test_names_fit_the_container_header() -> None:
+    for name in SCHEMES:
+        assert len(name.encode("ascii")) <= container.IDENTIFIER_SIZE
 
 
 def test_overlapping_keeps_between_one_and_two_steps_of_context() -> None:

@@ -1,17 +1,23 @@
+import hashlib
 import struct
 
 MAGIC = b"ACMP"
 VERSION = 1
 
+# The size of each identifier field: the coder name, scheme name and model id
+IDENTIFIER_SIZE = 8
+_SHA256_SIZE = hashlib.sha256().digest_size
+
 # Each code is a type, and a number in front is its size in bytes.
 _HEADER_FIELDS = [
     "<",  # little endian, no padding
-    "4s",  # magic
+    f"{len(MAGIC)}s",  # magic
     "B",  # version
-    "8s",  # coder name
-    "8s",  # model id
+    f"{IDENTIFIER_SIZE}s",  # coder name
+    f"{IDENTIFIER_SIZE}s",  # context scheme name
+    f"{IDENTIFIER_SIZE}s",  # model id
     "Q",  # original length
     "Q",  # payload size
-    "32s",  # original sha256
+    f"{_SHA256_SIZE}s",  # original sha256
 ]
 HEADER = struct.Struct("".join(_HEADER_FIELDS))

@@ -5,15 +5,17 @@ import pytest
 from alphacompress.codec import container
 from alphacompress.codec.container import Container, ContainerError
 
-MODEL_ID = bytes(range(8))
+MODEL_ID = bytes(range(container.IDENTIFIER_SIZE))
 ORIGINAL = b"hello world"
 
 
-def test_every_header_byte_is_checked() -> None:
+def test_every_header_byte_is_checked_except_the_scheme_name() -> None:
     packed = container.pack(_container())
     header_size = len(container.pack(_container(payload=b"")))
 
     for index in range(header_size):
+        if index in _scheme_name_indices():
+            continue
         corrupted = bytearray(packed)
         corrupted[index] ^= 0x01
 
@@ -24,19 +26,36 @@ def test_every_header_byte_is_checked() -> None:
 def test_header_size() -> None:
     packed = container.pack(_container(payload=b""))
 
-    assert len(packed) == 69
+    assert len(packed) == 77
 
 
 def test_model_id_mismatch() -> None:
     packed = container.pack(_container())
 
     with pytest.raises(ContainerError, match="model id mismatch"):
-        _ = container.unpack(packed, model_id=bytes(8))
+        _ = container.unpack(packed, model_id=bytes(container.IDENTIFIER_SIZE))
 
 
-def test_name_too_long() -> None:
-    with pytest.raises(ContainerError, match="over 8 bytes"):
+def test_coder_name_too_long() -> None:
+    with pytest.raises(
+        ContainerError, match=f"coder name .* over {container.IDENTIFIER_SIZE} bytes"
+    ):
         _ = container.pack(_container(coder_name="toolongname"))
+
+
+def test_scheme_name_too_long() -> None:
+    with pytest.raises(
+        ContainerError, match=f"scheme name .* over {container.IDENTIFIER_SIZE} bytes"
+    ):
+        _ = container.pack(_container(scheme_name="toolongname"))
+
+
+def test_scheme_name_is_not_checked_here() -> None:
+    packed = container.pack(_container(scheme_name="anything"))
+
+    unpacked = container.unpack(packed, model_id=MODEL_ID)
+
+    assert unpacked.scheme_name == "anything"
 
 
 def test_pack_then_unpack() -> None:
@@ -98,9 +117,20 @@ def test_wrong_magic() -> None:
         _ = container.unpack(packed, model_id=MODEL_ID)
 
 
-def _container(*, coder_name: str = "range", payload: bytes = b"payload") -> Container:
+def _container(
+    *,
+    coder_name: str = "range",
+    scheme_name: str = "sliding",
+    payload: bytes = b"payload",
+) -> Container:
     sha256 = hashlib.sha256(ORIGINAL).digest()
-    return Container(coder_name, MODEL_ID, len(ORIGINAL), sha256, payload)
+    return Container(coder_name, scheme_name, MODEL_ID, len(ORIGINAL), sha256, payload)
+
+
+def _scheme_name_indices() -> set[int]:
+    first = container.pack(_container(scheme_name="aaaaaaaa"))
+    second = container.pack(_container(scheme_name="bbbbbbbb"))
+    return {index for index in range(len(first)) if first[index] != second[index]}
 
 
 def _unpack_and_verify(data: bytes) -> None:
