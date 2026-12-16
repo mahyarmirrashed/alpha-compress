@@ -20,4 +20,8 @@ _HEADER_FIELDS = [
     "Q",  # payload size
     f"{_SHA256_SIZE}s",  # original sha256
 ]
-HEADER = struct.Struct("".join(_HEADER_FIELDS))
+HEADER_BODY = struct.Struct("".join(_HEADER_FIELDS))
+
+# The CRC32 of the body, so a corrupted field is caught before any decoding
+HEADER_CHECKSUM = struct.Struct("<I")
+HEADER_SIZE = HEADER_BODY.size + HEADER_CHECKSUM.size
