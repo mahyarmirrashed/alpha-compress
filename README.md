@@ -21,6 +21,21 @@ speed: about 0.7 KB/s for `overlap` and 1.1 KB/s for `blocks` on one CPU thread
 weights, a 100 KB file does not compress. Decoding is bit-exact on the same
 machine and torch build, not across hardware.
 
+## Comment on Speed
+
+The model runs once per byte, and each byte depends on the one before, so a
+decoder can't batch. Where the time goes:
+
+1. The model is 89% of a byte's time.
+2. 52% of that is not matrix math, mostly torch's per-operation overhead, so the
+   cache uses NumPy (1.9 times faster).
+3. A GPU doesn't help. Launching its kernels takes about 3 times longer than
+   running them.
+4. More cores do. In a scratch experiment (not in this repo), 16 workers ran 14
+   times faster than one. It is still about 50 times slower than zstd 19.
+
+Going faster means retraining a smaller model or using bigger tokens.
+
 ## Usage
 
 Inside `nix develop`:
